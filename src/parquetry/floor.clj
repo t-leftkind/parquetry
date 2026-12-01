@@ -65,9 +65,10 @@
 
     (add
       [_ acc k v]
-      (let [col (last k)]
+      (let [^"[Ljava.lang.String;" path k
+            [kw decode] (decoders (aget path (dec (alength path))))]
         ;; parquet-floor passes nil for an absent optional value; decoding it NPEs.
-        (assoc! acc (keyword col) (when (some? v) ((decoders col) v)))))
+        (assoc! acc kw (when (some? v) (decode v)))))
 
     (finish [_ acc] (persistent! acc))))
 
@@ -77,7 +78,9 @@
   decoded by `(decoder field)`. Closes the file on finish and on `reduced`."
   [path decoder f init]
   (let [decoders (->> (.getFields (message-type path))
-                      (map (fn [^PrimitiveType field] [(.getName field) (decoder field)]))
+                      (map (fn [^PrimitiveType field]
+                             (let [col (.getName field)]
+                               [col [(keyword col) (decoder field)]])))
                       (into {}))]
     (with-open [^Stream s (ParquetReader/streamContent (File. (str path)) (hydrator decoders))]
       (stream-reduce! f init s))))
